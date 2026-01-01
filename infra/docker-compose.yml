@@ -1,0 +1,40 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: broker_pg
+    environment:
+      POSTGRES_USER: broker
+      POSTGRES_PASSWORD: brokerpass
+      POSTGRES_DB: broker_iam
+    ports:
+      - "5433:5432"
+    volumes:
+      - broker_pg_data:/var/lib/postgresql/data
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0
+    container_name: broker_keycloak
+    # start-dev automatically handles --auto-build for database changes
+    command: ["start-dev", "--import-realm"]
+    environment:
+      # Database Configuration (Required for Keycloak 24+)
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/broker_iam
+      KC_DB_USERNAME: broker
+      KC_DB_PASSWORD: brokerpass
+      
+      # Admin Credentials
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+
+      # Optional: Health checks/metrics
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+    depends_on:
+      - postgres
+
+volumes:
+  broker_pg_data:

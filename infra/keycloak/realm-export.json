@@ -1,0 +1,75 @@
+{
+  "realm": "broker-hub",
+  "enabled": true,
+  "displayName": "Broker Identity Hub",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "clients": [
+    {
+      "clientId": "portfolio-api",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "portfolio-api-secret",
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false
+    },
+    {
+      "clientId": "portfolio-web",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:9001/*"
+      ],
+      "webOrigins": [
+        "http://localhost:9001"
+      ]
+    }
+  ],
+  "roles": {
+    "realm": [
+      { "name": "client" },
+      { "name": "support_agent" },
+      { "name": "risk_admin" },
+      { "name": "ops_admin" }
+    ]
+  },
+  "groups": [
+    { "name": "clients" },
+    { "name": "support" },
+    { "name": "risk" },
+    { "name": "ops" }
+  ],
+  "users": [
+    {
+      "username": "alice.client",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "alice.client@broker.hub",
+      "firstName": "Alice",
+      "lastName": "Client",
+      "credentials": [
+        { "type": "password", "value": "Password123!", "temporary": false }
+      ],
+      "realmRoles": ["client"],
+      "groups": ["/clients"]
+    },
+    {
+      "username": "bob.support",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "bob.support@broker.hub",
+      "firstName": "Bob",
+      "lastName": "Support",
+      "credentials": [
+        { "type": "password", "value": "Password123!", "temporary": false }
+      ],
+      "realmRoles": ["support_agent"],
+      "groups": ["/support"]
+    }
+  ]
+}
