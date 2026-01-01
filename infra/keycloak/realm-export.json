@@ -2,21 +2,29 @@
   "realm": "broker-hub",
   "enabled": true,
   "displayName": "Broker Identity Hub",
-  "registrationAllowed": false,
   "loginWithEmailAllowed": true,
+  "registrationAllowed": false,
+
+  "roles": {
+    "realm": [
+      { "name": "client" },
+      { "name": "support_agent" },
+      { "name": "risk_admin" },
+      { "name": "ops_admin" }
+    ]
+  },
+
+  "groups": [
+    { "name": "clients" },
+    { "name": "support" },
+    { "name": "risk" },
+    { "name": "ops" }
+  ],
+
   "clients": [
     {
-      "clientId": "portfolio-api",
-      "enabled": true,
-      "protocol": "openid-connect",
-      "publicClient": false,
-      "secret": "portfolio-api-secret",
-      "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": true,
-      "standardFlowEnabled": false
-    },
-    {
       "clientId": "portfolio-web",
+      "name": "Portfolio Web Login Client",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": true,
@@ -28,28 +36,21 @@
       "webOrigins": [
         "http://localhost:9001"
       ]
+    },
+    {
+      "clientId": "support-dashboard-saml",
+      "name": "Support Dashboard SAML Client",
+      "enabled": true,
+      "protocol": "saml"
     }
   ],
-  "roles": {
-    "realm": [
-      { "name": "client" },
-      { "name": "support_agent" },
-      { "name": "risk_admin" },
-      { "name": "ops_admin" }
-    ]
-  },
-  "groups": [
-    { "name": "clients" },
-    { "name": "support" },
-    { "name": "risk" },
-    { "name": "ops" }
-  ],
+
   "users": [
     {
       "username": "alice.client",
       "enabled": true,
       "emailVerified": true,
-      "email": "alice.client@broker.hub",
+      "email": "alice.client@broker.lab",
       "firstName": "Alice",
       "lastName": "Client",
       "credentials": [
@@ -62,7 +63,7 @@
       "username": "bob.support",
       "enabled": true,
       "emailVerified": true,
-      "email": "bob.support@broker.hub",
+      "email": "bob.support@broker.lab",
       "firstName": "Bob",
       "lastName": "Support",
       "credentials": [
