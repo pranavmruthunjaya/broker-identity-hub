@@ -1,0 +1,6 @@
+employee_id,username,email,first_name,last_name,department,status
+HR-1001,alice.client,alice.client@broker.lab,Alice,Client,clients,active
+HR-1002,bob.support,bob.support@broker.lab,Bob,Support,support,active
+HR-1003,charlie.risk,charlie.risk@broker.lab,Charlie,Risk,risk,terminated
+HR-1004,dana.ops,dana.ops@broker.lab,Dana,Ops,ops,active
+
