@@ -19,6 +19,25 @@ This project is intentionally **end-to-end and protocol-correct**, focusing on h
   - authorization (RBAC based on local state)
 
 ---
+## High-Level Architecture
+All core IAM flows are implemented and working end to end.
+
+                 HR CSV (Joiner/Mover/Leaver)
+                           |
+                           | (Python Import)
+                           v
+                   Keycloak (IdP, broker-hub)
+                  /             |              \
+        OIDC (JWT)          SCIM Client         SAML SSO
+            |                 (Python)             |
+            v                     |                v
+     Portfolio SP API <--- SCIM Provisioning ---> Support SP UI
+     (JWT authZ + RBAC)      Orchestrator        (SAML + session)
+            |                                      |
+            v                                      v
+   Local users/groups DB                    Local users/groups DB
+     (SCIM server state)                     (SCIM server state)
+
 
 ## Design Principles
 
@@ -193,20 +212,3 @@ It goes far beyond toy demos and reflects how IAM is implemented in financial an
 
 ## Status
 
-All core IAM flows are implemented and working end to end.
-
-                 HR CSV (Joiner/Mover/Leaver)
-                           |
-                           | (Python Import)
-                           v
-                   Keycloak (IdP, broker-hub)
-                  /             |              \
-        OIDC (JWT)          SCIM Client         SAML SSO
-            |                 (Python)             |
-            v                     |                v
-     Portfolio SP API <--- SCIM Provisioning ---> Support SP UI
-     (JWT authZ + RBAC)      Orchestrator        (SAML + session)
-            |                                      |
-            v                                      v
-   Local users/groups DB                    Local users/groups DB
-     (SCIM server state)                     (SCIM server state)
