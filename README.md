@@ -20,30 +20,6 @@ This project is intentionally **end-to-end and protocol-correct**, focusing on h
 
 ---
 
-## High-Level Architecture
-
-HR System (CSV)
-|
-v
-+----------------+
-| Keycloak (IdP) |
-+----------------+
-|
-| SCIM (IdP → SP)
-v
-+---------------------+ +---------------------+
-| Portfolio SP (API) | | Support SP (UI) |
-| OIDC + JWT | | SAML + Session |
-| SCIM Server | | SCIM Server |
-+---------------------+ +---------------------+
-| |
-| RBAC (local) | RBAC (local)
-v v
-Protected APIs Protected Web UI
-
-
----
-
 ## Design Principles
 
 - **SCIM is for provisioning, not authentication**
@@ -219,24 +195,18 @@ It goes far beyond toy demos and reflects how IAM is implemented in financial an
 
 All core IAM flows are implemented and working end to end.
 
-flowchart LR
-  HR[HR System\nCSV File] -->|Import job| IMP[HR Import Script\n(Python)]
-  IMP -->|Create/Update/Disable| KC[Keycloak IdP\nRealm: broker-hub]
-
-  KC -->|Read users, groups, status| ORCH[Provisioning Orchestrator\n(Python)]
-  ORCH -->|SCIM 2.0 Users/Groups| P_SCIM[Portfolio SP\nSCIM Server]
-  ORCH -->|SCIM 2.0 Users/Groups| S_SCIM[Support SP\nSCIM Server]
-
-  subgraph Runtime Access
-    USER[User Browser / API Client]
-    USER -->|OIDC Auth Code + PKCE| KC
-    KC -->|ID Token / Access Token (JWT)| USER
-    USER -->|Bearer JWT| P_API[Portfolio APIs]
-    P_API -->|RBAC check using local SCIM state| P_SCIM
-
-    USER -->|SAML Redirect (AuthnRequest)| KC
-    KC -->|SAML Response (Signed)| S_ACS[Support SP ACS\n/saml/acs]
-    S_ACS -->|Session Cookie| USER
-    USER -->|GET /support| S_UI[Support UI]
-    S_UI -->|RBAC check using local SCIM state| S_SCIM
-  end
+                 HR CSV (Joiner/Mover/Leaver)
+                           |
+                           | (Python Import)
+                           v
+                   Keycloak (IdP, broker-hub)
+                  /             |              \
+        OIDC (JWT)          SCIM Client         SAML SSO
+            |                 (Python)             |
+            v                     |                v
+     Portfolio SP API <--- SCIM Provisioning ---> Support SP UI
+     (JWT authZ + RBAC)      Orchestrator        (SAML + session)
+            |                                      |
+            v                                      v
+   Local users/groups DB                    Local users/groups DB
+     (SCIM server state)                     (SCIM server state)
