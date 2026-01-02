@@ -1,5 +1,6 @@
 import uuid
-from flask import Flask, request, jsonify
+import os
+from flask import Flask, request, jsonify, session, redirect
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -8,10 +9,105 @@ from .models import User, Group, GroupMember
 from .scim_auth import require_scim_auth
 from .scim_helpers import scim_user_response, scim_group_response, scim_list_response
 
+from onelogin.saml2.auth import OneLogin_Saml2_Auth
+from .saml.settings import build_saml_settings
+from .saml.flask_saml import build_saml_request_data
+from .authz import require_local_active_user, user_in_group
+
 app = Flask(__name__)
+app.secret_key = os.getenv("SUPPORT_FLASK_SECRET", "dev-secret-change-me")
+
+def saml_auth() -> OneLogin_Saml2_Auth:
+    req_data = build_saml_request_data(request)
+
+    # python3-saml expects the settings dict as the SECOND POSITIONAL ARGUMENT.
+    settings = build_saml_settings()
+
+    return OneLogin_Saml2_Auth(req_data, settings)
+
+@app.get("/saml/metadata")
+def saml_metadata():
+    auth = saml_auth()
+    settings = auth.get_settings()
+    metadata = settings.get_sp_metadata()
+    errors = settings.validate_metadata(metadata)
+    if errors:
+        return {"errors": errors}, 500
+    return metadata, 200, {"Content-Type": "text/xml"}
+
+@app.get("/login")
+def login():
+    auth = saml_auth()
+    url = auth.login("http://127.0.0.1:9003/support")
+    return redirect(url)
+
+
+@app.post("/saml/acs")
+def saml_acs():
+    """
+    Keycloak posts SAMLResponse here.
+    We validate it and create a Flask session.
+    """
+    auth = saml_auth()
+    auth.process_response()
+
+    errors = auth.get_errors()
+    if errors:
+        return {"detail": f"SAML response errors: {errors}"}, 401
+
+    if not auth.is_authenticated():
+        return {"detail": "SAML authentication failed"}, 401
+
+    nameid = auth.get_nameid()
+    attrs = auth.get_attributes()
+    print("SAML NameID:", nameid, flush=True)
+    print("SAML attrs keys:", list(attrs.keys()), flush=True)
+
+    # For this lab, we treat NameID as username.
+    # If your NameID is email, you can map it differently.
+    session["username"] = nameid
+    session["saml_attributes"] = attrs
+
+    return redirect("/support")
+
+@app.get("/logout")
+def logout():
+    """
+    Local logout. Clears Flask session.
+    SLO can be added later.
+    """
+    session.clear()
+    return {"status": "logged_out"}
+
+@app.get("/support")
+def support_home():
+    """
+    A protected endpoint that demonstrates SAML authentication plus SCIM-based RBAC.
+    Only active users provisioned into Support SP and in group 'support' are allowed.
+    """
+    db = get_db_session()
+    try:
+        try:
+            user = require_local_active_user(db)
+        except PermissionError:
+            return redirect("/login")
+
+        if not user_in_group(db, user, "support"):
+            return {"detail": "Forbidden: requires support group"}, 403
+
+        return {
+            "message": "Welcome to Support Dashboard",
+            "user": user.user_name,
+            "active": user.active,
+        }
+    finally:
+        db.close()
+
+
 
 # Create DB tables on startup for lab simplicity.
 Base.metadata.create_all(bind=engine)
+
 
 @app.get("/health")
 def health():
