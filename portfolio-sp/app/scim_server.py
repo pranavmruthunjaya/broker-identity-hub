@@ -2,6 +2,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from .db import get_db
 from .models import User, Group, GroupMember
@@ -137,6 +138,18 @@ def create_group(payload: dict, request: Request, db: Session = Depends(get_db))
 
     return _to_scim_group(request, group, [])
 
+@router.get("/Groups", dependencies=[Depends(require_scim_auth)])
+def list_groups(request: Request, db: Session = Depends(get_db)):
+    groups = db.scalars(select(Group)).all()
+
+    resources = []
+    for g in groups:
+        members = db.scalars(select(GroupMember).where(GroupMember.group_id == g.id)).all()
+        member_ids = [m.user_id for m in members]
+        resources.append(_to_scim_group(request, g, member_ids))
+
+    return ScimListResponse(totalResults=len(resources), itemsPerPage=len(resources), Resources=resources)
+
 @router.patch("/Groups/{group_id}", dependencies=[Depends(require_scim_auth)])
 def patch_group(group_id: str, payload: dict, request: Request, db: Session = Depends(get_db)):
     group = db.get(Group, group_id)
@@ -158,8 +171,16 @@ def patch_group(group_id: str, payload: dict, request: Request, db: Session = De
                     if isinstance(item, dict) and item.get("value"):
                         user_id = item["value"]
                         user = db.get(User, user_id)
-                        if user:
-                            db.add(GroupMember(group_id=group.id, user_id=user.id))
+                        if not user:
+                            continue
+                        # Idempotency: if membership exists, do nothing
+                        existing = db.get(
+                            GroupMember,
+                            {"group_id": group.id, "user_id": user.id},
+                        )
+                        if existing:
+                            continue
+                        db.add(GroupMember(group_id=group.id, user_id=user.id))
 
         if op_name == "remove" and isinstance(path, str) and "members" in path:
             # Example: members[value eq "<userId>"]
@@ -169,7 +190,13 @@ def patch_group(group_id: str, payload: dict, request: Request, db: Session = De
                 if member:
                     db.delete(member)
 
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Another request or a retry might have created the same membership.
+        # SCIM should be idempotent, so we treat this as success.
+        db.rollback()
+
 
     members = db.scalars(select(GroupMember).where(GroupMember.group_id == group.id)).all()
     member_ids = [m.user_id for m in members]

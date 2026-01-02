@@ -1,6 +1,7 @@
 import uuid
 from flask import Flask, request, jsonify
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from .db import engine, Base, get_db_session
 from .models import User, Group, GroupMember
@@ -163,6 +164,25 @@ def create_group():
     finally:
         db.close()
 
+@app.get("/scim/v2/Groups")
+def list_groups():
+    require_scim_auth()
+
+    db = get_db_session()
+    try:
+        groups = db.scalars(select(Group)).all()
+        base_url = request.host_url.rstrip("/")
+
+        resources = []
+        for g in groups:
+            members = db.scalars(select(GroupMember).where(GroupMember.group_id == g.id)).all()
+            member_ids = [m.user_id for m in members]
+            resources.append(scim_group_response(base_url, g, member_ids))
+
+        return jsonify(scim_list_response(resources))
+    finally:
+        db.close()
+
 @app.patch("/scim/v2/Groups/<group_id>")
 def patch_group(group_id: str):
     require_scim_auth()
@@ -191,7 +211,12 @@ def patch_group(group_id: str):
                             user_id = item["value"]
                             user = db.get(User, user_id)
                             if user:
-                                db.add(GroupMember(group_id=group.id, user_id=user.id))
+                                existing = db.get(
+                                    GroupMember,
+                                    {"group_id": group.id, "user_id": user.id},
+                                )
+                                if not existing:
+                                    db.add(GroupMember(group_id=group.id, user_id=user.id))
 
             if op_name == "remove" and isinstance(path, str) and "members" in path:
                 # Example: members[value eq "<userId>"]
@@ -201,7 +226,11 @@ def patch_group(group_id: str):
                     if member:
                         db.delete(member)
 
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+
 
         members = db.scalars(select(GroupMember).where(GroupMember.group_id == group.id)).all()
         member_ids = [m.user_id for m in members]
